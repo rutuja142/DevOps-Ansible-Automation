@@ -1,0 +1,81 @@
+---
+- name: Configure K3s and deploy the sample web application
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  vars:
+    project_dir: /home/{{ ansible_user }}/devops-ansible-automation
+
+  tasks:
+    - name: Ensure curl is installed
+      ansible.builtin.apt:
+        name: curl
+        state: present
+        update_cache: true
+      when: ansible_os_family == "Debian"
+
+    - name: Download the K3s installer
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /tmp/install-k3s.sh
+        mode: "0755"
+      when: ansible_os_family == "Debian"
+
+    - name: Install K3s if it is not installed
+      ansible.builtin.command:
+        cmd: /tmp/install-k3s.sh
+        creates: /usr/local/bin/k3s
+      when: ansible_os_family == "Debian"
+
+    - name: Ensure K3s service is enabled and running
+      ansible.builtin.service:
+        name: k3s
+        state: started
+        enabled: true
+
+    - name: Create project directory on target
+      ansible.builtin.file:
+        path: "{{ project_dir }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0755"
+
+    - name: Copy Kubernetes Deployment manifest
+      ansible.builtin.copy:
+        src: Deployment.yaml
+        dest: "{{ project_dir }}/Deployment.yaml"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0644"
+
+    - name: Copy Kubernetes Service manifest
+      ansible.builtin.copy:
+        src: service.yaml
+        dest: "{{ project_dir }}/service.yaml"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        mode: "0644"
+
+    - name: Apply Kubernetes Deployment
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s kubectl apply -f {{ project_dir }}/Deployment.yaml
+      register: deployment_apply
+      changed_when: "'configured' in deployment_apply.stdout or 'created' in deployment_apply.stdout"
+
+    - name: Apply Kubernetes Service
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s kubectl apply -f {{ project_dir }}/service.yaml
+      register: service_apply
+      changed_when: "'configured' in service_apply.stdout or 'created' in service_apply.stdout"
+
+    - name: Show Kubernetes workloads
+      ansible.builtin.command:
+        cmd: /usr/local/bin/k3s kubectl get deployments,pods,services
+      register: workload_status
+      changed_when: false
+
+    - name: Display deployment status
+      ansible.builtin.debug:
+        var: workload_status.stdout_lines
