@@ -1,0 +1,5 @@
+[webservers]
+web1 ansible_host=YOUR_SERVER_PUBLIC_IP ansible_user=ubuntu
+
+[webservers:vars]
+ansible_python_interpreter=/usr/bin/python3
